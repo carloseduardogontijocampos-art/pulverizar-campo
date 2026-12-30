@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pulverizar Campo</title>
+<meta name="claude:search" content="Aplicativo de campo para equipe de pulverização agrícola com drones. Calcula a calda: volume total, tanques do drone, bateladas do misturador e a quantidade de cada produto, guarda a foto da receita com o nome do cliente no próprio aparelho e, ao terminar, monta a mensagem do serviço para enviar pelo WhatsApp. Tela única para celular, em verde, com campos grandes. Calculadora de calda, caderno de campo.">
+<meta name="theme-color" content="#2f6b45">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pulverizar Campo">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* Layout: uma coluna para celular, na ordem do trabalho no campo: serviço, calda, resultado, receita, serviços guardados. */
+:root{--bg:#f3f5f0;--surface:#ffffff;--surface-2:#eef2ec;--ink:#16211a;--muted:#5d6b62;--line:#cfd8cc;--accent:#2f6b45;--accent-ink:#ffffff;--accent-soft:#e1eee5;--amber:#a8650f;--amber-soft:#fbefd9;--red:#b23a2a;--red-soft:#f8e2de;
+  --font-display:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--font-body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--radius:12px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101511;--surface:#171e19;--surface-2:#1d2620;--ink:#e4ebe5;--muted:#9aa89f;--line:#2f3b32;--accent:#6dbb8a;--accent-ink:#0e1a12;--accent-soft:#1f3327;--amber:#e0a447;--amber-soft:#3a2c14;--red:#ef8a78;--red-soft:#3d1f1a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101511;--surface:#171e19;--surface-2:#1d2620;--ink:#e4ebe5;--muted:#9aa89f;--line:#2f3b32;--accent:#6dbb8a;--accent-ink:#0e1a12;--accent-soft:#1f3327;--amber:#e0a447;--amber-soft:#3a2c14;--red:#ef8a78;--red-soft:#3d1f1a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.4;font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+main{max-width:720px;margin:0 auto;padding:12px 16px 40px;display:grid;gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px;display:grid;gap:12px;min-width:0}
+h2{font-family:var(--font-display);font-size:18px;margin:0;text-wrap:balance}
+.note{color:var(--muted);font-size:13.5px;margin:0}
+label{font-size:13.5px;font-weight:600;color:var(--muted);display:block;margin-bottom:4px}
+input,select{width:100%;min-height:48px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);font-size:17px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:10px 16px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);font-weight:700;font-size:15.5px;cursor:pointer}
+label.btn{margin:0;color:var(--ink);font-size:15.5px;text-align:center}
+.btn.primary,label.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{border-color:var(--red);color:var(--red)}
+.btn.sm{min-height:40px;padding:6px 12px;font-size:14px}
+.btn:disabled{opacity:.45;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+.top-in{max-width:720px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.brand{font-family:var(--font-display);font-weight:800;font-size:19px;color:var(--accent);margin-right:auto}
+.brand small{display:block;font-family:var(--font-body);font-weight:500;font-size:12px;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;padding:5px 10px;border-radius:999px;background:var(--surface-2);color:var(--muted)}
+.chip::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.chip.on{background:var(--accent-soft);color:var(--accent)}
+.chip.off{background:var(--amber-soft);color:var(--amber)}
+.aviso{background:var(--amber-soft);color:var(--amber);border:1px solid var(--amber);border-radius:10px;padding:10px 12px;font-size:14.5px;font-weight:600}
+.warn{background:var(--red-soft);color:var(--red);border:1px solid var(--red);border-radius:10px;padding:10px 12px;font-size:14px;font-weight:600}
+</style>
+<header class="top"><div class="top-in">
+  <div class="brand">Pulverizar Campo<small id="salvo">Nada guardado ainda</small></div>
+  <span class="chip off" id="pend" hidden></span>
+  <span class="chip" id="rede">Verificando sinal</span>
+  <button class="btn sm" id="novo" type="button">Novo serviço</button>
+</div></header>
+
+<main>
+<div class="aviso" id="aviso-rede" hidden></div>
+<div class="warn" id="aviso-mem" hidden>Este aparelho não está deixando o app guardar dados. O cálculo funciona, mas tudo se perde ao fechar. Não feche o app e copie o resumo antes de sair.</div>
+
+<style>
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
+.grid2 .full{grid-column:1/-1}
+#cliente.falta{border-color:var(--amber);background:var(--amber-soft)}
+</style>
+<section class="card" aria-labelledby="h-serv">
+  <h2 id="h-serv">Serviço</h2>
+  <div class="grid2">
+    <div class="full"><label for="cliente">Nome do cliente</label><input id="cliente" data-k="cliente" list="dl-clientes" autocomplete="off" autocapitalize="words" placeholder="Ex.: Osmar José de Faria"><datalist id="dl-clientes"></datalist></div>
+    <div><label for="data">Data</label><input id="data" data-k="data" type="date"></div>
+    <div><label for="drone">Drone</label><select id="drone" data-k="drone"><option value="T70P">T70P (70 L)</option><option value="T50">T50 (40 L)</option><option value="T25">T25 (20 L)</option></select></div>
+    <div class="full"><label for="talhao">Fazenda ou talhão (nome no mapa)</label><input id="talhao" data-k="talhao" autocomplete="off" placeholder="Como está no mapa do DJI"></div>
+    <div class="full"><label for="cidade">Cidade</label><input id="cidade" data-k="cidade" autocomplete="off" autocapitalize="words" placeholder="Opcional"></div>
+    <div><label for="piloto">Piloto</label><input id="piloto" data-k="piloto" list="dl-equipe" autocomplete="off" autocapitalize="words"></div>
+    <div><label for="ajudante">Ajudante</label><input id="ajudante" data-k="ajudante" list="dl-equipe" autocomplete="off" autocapitalize="words"></div>
+    <datalist id="dl-equipe"><option value="Gilberto"></option><option value="Dandinho"></option><option value="Beto"></option><option value="Fernanda"></option><option value="Cadu"></option></datalist>
+    <div class="full"><label for="obs">Observações</label><input id="obs" data-k="obs" autocomplete="off" placeholder="Opcional"></div>
+  </div>
+</section>
+
+<style>
+.prod{display:grid;grid-template-columns:minmax(0,1fr) 92px 96px 48px;gap:6px;align-items:end}
+.prod .btn{min-height:48px;padding:0}
+.prod-head{display:grid;grid-template-columns:minmax(0,1fr) 92px 96px 48px;gap:6px;font-size:12.5px;font-weight:600;color:var(--muted)}
+@media (max-width:420px){.prod,.prod-head{grid-template-columns:minmax(0,1fr) 78px 88px 44px}.prod input,.prod select{padding:10px 8px;font-size:16px}}
+#prods{display:grid;gap:6px}
+</style>
+<section class="card" aria-labelledby="h-calda">
+  <h2 id="h-calda">Calda</h2>
+  <div class="grid2">
+    <div><label for="area">Área (ha)</label><input id="area" data-k="area" inputmode="decimal" placeholder="0,00"></div>
+    <div><label for="taxa">Taxa de aplicação (L/ha)</label><input id="taxa" data-k="taxa" inputmode="decimal" placeholder="15"></div>
+    <div><label for="tanque">Tanque do drone (L)</label><input id="tanque" data-k="tanque" inputmode="decimal" placeholder="70"></div>
+    <div><label for="mist">Misturador (L)</label><input id="mist" data-k="mist" inputmode="decimal" placeholder="200"></div>
+  </div>
+  <div>
+    <div class="prod-head"><span>Produto</span><span>Dose por ha</span><span>Unidade</span><span></span></div>
+    <div id="prods"></div>
+  </div>
+  <button class="btn" id="add-prod" type="button">Incluir produto</button>
+  <div><label for="ordem">Ordem de mistura</label><input id="ordem" data-k="ordem" autocomplete="off" placeholder="Opcional. Ex.: água, adjuvante, WG, SC, EC, foliar"></div>
+</section>
+
+<style>
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile{background:var(--surface-2);border-radius:10px;padding:10px 12px;display:grid;gap:1px;min-width:0}
+.tile .l{font-size:12.5px;font-weight:600;color:var(--muted)}
+.tile .v{font-family:var(--font-display);font-weight:800;font-size:26px;line-height:1.1}
+.tile .h{font-size:12.5px;color:var(--muted)}
+.tile.main{grid-column:1/-1;background:var(--accent);color:var(--accent-ink)}
+.tile.main .l,.tile.main .h{color:inherit;opacity:.9}
+.tile.main .v{font-size:34px}
+.pr{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:8px}
+.pr-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.pr-top b{font-size:16.5px;overflow-wrap:anywhere}
+.pr-top span{color:var(--muted);font-size:13.5px}
+.q{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
+.q div{display:grid}
+.q .l{font-size:12px;color:var(--muted);font-weight:600}
+.q .v{font-weight:700;font-size:17px}
+.q .tot .v{font-size:20px;color:var(--accent)}
+.empty{color:var(--muted);background:var(--surface-2);border-radius:10px;padding:14px;font-size:14.5px}
+#lista-prod{display:grid;gap:8px}
+.avulsa{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:10px;align-items:end}
+#resumo-txt{width:100%;min-height:160px;border:1.5px solid var(--line);border-radius:10px;padding:10px;background:var(--surface);font-size:14px}
+</style>
+<section class="card" aria-labelledby="h-res">
+  <h2 id="h-res">Resultado</h2>
+  <div id="out"><div class="empty">Informe a área e a taxa de aplicação para ver o cálculo.</div></div>
+  <div class="avulsa">
+    <div><label for="avulsa">Preparar um volume avulso (L)</label><input id="avulsa" data-k="avulsa" inputmode="decimal" placeholder="Ex.: 120"></div>
+    <p class="note" id="avulsa-ha"></p>
+  </div>
+  <div id="lista-prod"></div>
+  <p class="note">Confira sempre as doses com a receita e a bula antes de preparar a calda.</p>
+  <button class="btn" id="copiar" type="button">Copiar resumo</button>
+  <textarea id="resumo-txt" hidden readonly aria-label="Resumo do cálculo para copiar"></textarea>
+</section>
+
+<style>
+.fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.foto{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface-2);aspect-ratio:3/4}
+.foto button.ver{all:unset;display:block;width:100%;height:100%;cursor:pointer}
+.foto img{width:100%;height:100%;object-fit:cover;display:block}
+.foto .x{position:absolute;top:4px;right:4px;min-height:34px;min-width:34px;border-radius:8px;border:none;background:rgba(0,0,0,.62);color:#fff;font-weight:700;font-size:13px;padding:0 8px;cursor:pointer}
+.foto .x.conf{background:var(--red)}
+.acoes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.file{position:relative;overflow:hidden}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer;min-height:0;width:100%;height:100%;font-size:0}
+#viewer{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.92);display:grid;grid-template-rows:auto 1fr}
+#viewer .bar{display:flex;gap:8px;justify-content:space-between;padding:10px 12px}
+#viewer .scroll{overflow:auto;-webkit-overflow-scrolling:touch}
+#viewer img{display:block;max-width:100%;margin:0 auto}
+#viewer.zoom img{max-width:none;width:220%}
+</style>
+<section class="card" aria-labelledby="h-rec">
+  <h2 id="h-rec">Foto da receita</h2>
+  <div class="acoes">
+    <label class="btn primary file" for="cam">Tirar foto<input id="cam" type="file" accept="image/*" capture="environment"></label>
+    <label class="btn file" for="gal">Escolher da galeria<input id="gal" type="file" accept="image/*" multiple></label>
+  </div>
+  <div id="fotos-vazio" class="empty">Nenhuma foto neste serviço.</div>
+  <div class="fotos" id="fotos"></div>
+</section>
+<div id="viewer" hidden role="dialog" aria-label="Foto da receita">
+  <div class="bar"><button class="btn sm" id="v-zoom" type="button">Ampliar</button><button class="btn sm" id="v-fechar" type="button">Fechar</button></div>
+  <div class="scroll"><img id="v-img" alt="Foto da receita"></div>
+</div>
+
+<style>
+#msg{white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;background:var(--surface-2);border-radius:10px;padding:10px 12px;margin:0;max-height:260px;overflow:auto}
+.passos{display:grid;gap:8px}
+.st{display:flex;gap:8px;flex-wrap:wrap}
+.chip.ok{background:var(--accent-soft);color:var(--accent)}
+a.btn{text-decoration:none;color:var(--ink)}
+</style>
+<section class="card" aria-labelledby="h-env">
+  <h2 id="h-env">Terminar e enviar pelo WhatsApp</h2>
+  <p class="note">Envie no grupo SAFRA 26/27. Sem sinal, envie do mesmo jeito: o WhatsApp segura a mensagem e manda sozinho quando o sinal voltar.</p>
+  <div class="st"><span class="chip" id="st-txt">Dados não enviados</span><span class="chip" id="st-fot">Sem fotos</span></div>
+  <div class="passos">
+    <button class="btn primary" id="env-txt" type="button">1. Enviar os dados do serviço</button>
+    <a class="btn" id="wa-link" href="https://wa.me/" target="_blank" rel="noopener" hidden>Abrir o WhatsApp com a mensagem</a>
+    <button class="btn" id="env-copiar" type="button" hidden>Copiar a mensagem</button>
+    <button class="btn primary" id="env-fot" type="button">2. Enviar as fotos da receita</button>
+    <p class="note" id="env-nota" hidden></p>
+  </div>
+  <details><summary class="note" style="cursor:pointer;font-weight:600">Ver a mensagem que será enviada</summary><pre id="msg"></pre></details>
+</section>
+
+<style>
+#salvos{display:grid;gap:8px}
+.sv{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sv.atual{border-color:var(--accent);background:var(--accent-soft)}
+.sv .t{flex:1 1 180px;min-width:0}
+.sv .t b{overflow-wrap:anywhere;margin-right:6px}
+.sv .t>span:last-child{display:block;color:var(--muted);font-size:13.5px}
+.sv .a{display:flex;gap:6px}
+</style>
+<section class="card" aria-labelledby="h-salvos">
+  <h2 id="h-salvos">Serviços guardados neste aparelho</h2>
+  <div id="salvos"><div class="empty">Nenhum serviço guardado. O app guarda sozinho assim que você preenche o cliente, a área ou tira uma foto.</div></div>
+</section>
+
+<section class="card" aria-labelledby="h-off">
+  <h2 id="h-off">Para usar sem internet</h2>
+  <p class="note" id="off-txt">Abra este app enquanto ainda tem sinal e deixe-o aberto. Depois disso, o cálculo e as fotos funcionam sem internet. Tudo fica guardado só neste aparelho até você enviar pelo WhatsApp.</p>
+</section>
+</main>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const num = v => { let s = String(v ?? "").trim().replace(/\s/g, ""); if (!s) return 0; if (s.includes(",")) s = s.replace(/\./g, "").replace(",", "."); const n = parseFloat(s); return isFinite(n) ? n : 0; };
+const fmt = (v, d = 2) => (Number(v) || 0).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const pad = n => String(n).padStart(2, "0");
+const hoje = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+const dataBR = s => /^\d{4}-\d{2}-\d{2}/.test(s || "") ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4) : "";
+const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const TANQUE = { T25: 20, T50: 40, T70P: 70 };
+const EQUIPE = { T70P: ["Gilberto", "Beto"], T50: ["Gilberto", "Beto"], T25: ["Dandinho", "Fernanda"] };
+const UNS = ["L/ha", "ml/ha", "kg/ha", "g/ha"];
+const doseTxt = (d, un) => fmt(num(d), 3).replace(/,?0+$/, "") + " " + (un || "");
+function qtdTxt(q, un) {
+  const u = String(un || "").replace("/ha", "").trim().toLowerCase();
+  if (u === "ml") return q >= 1000 ? fmt(q / 1000, 2) + " L" : fmt(q, 0) + " mL";
+  if (u === "g") return q >= 1000 ? fmt(q / 1000, 2) + " kg" : fmt(q, 0) + " g";
+  return fmt(q, 2) + " " + (u === "l" ? "L" : u || "");
+}
+
+/* ---------- Armazenamento no aparelho (IndexedDB; se falhar, só memória) ---------- */
+const LS = "pvz-campo-v1";
+const mem = { serv: new Map(), foto: new Map() };
+let idb = null;
+function abrirBanco() {
+  return new Promise(res => {
+    try {
+      const r = indexedDB.open("pvz-campo", 1);
+      r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains("serv")) d.createObjectStore("serv", { keyPath: "id" }); if (!d.objectStoreNames.contains("foto")) d.createObjectStore("foto", { keyPath: "id" }); };
+      r.onsuccess = () => res(r.result); r.onerror = () => res(null); r.onblocked = () => res(null);
+    } catch (e) { res(null); }
+  });
+}
+function tx(store, modo, fn) {
+  if (!idb) return Promise.resolve(fn(null));
+  return new Promise(res => {
+    try { const t = idb.transaction(store, modo); const rq = fn(t.objectStore(store)); t.oncomplete = () => res(rq && rq.result); t.onerror = t.onabort = () => { semBanco(); res(undefined); }; }
+    catch (e) { semBanco(); res(undefined); }
+  });
+}
+function semBanco() { $("#aviso-mem").hidden = false; }
+const dbPut = (s, o) => { mem[s].set(o.id, o); return tx(s, "readwrite", st => st && st.put(o)); };
+const dbDel = (s, id) => { mem[s].delete(id); return tx(s, "readwrite", st => st && st.delete(id)); };
+const dbGet = async (s, id) => { if (mem[s].has(id)) return mem[s].get(id); const o = await tx(s, "readonly", st => st && st.get(id)); if (o) mem[s].set(id, o); return o; };
+const dbAll = async s => { const l = await tx(s, "readonly", st => st && st.getAll()); if (Array.isArray(l)) for (const o of l) if (!mem[s].has(o.id)) mem[s].set(o.id, o); return [...mem[s].values()]; };
+
+/* ---------- Estado do serviço aberto ---------- */
+const novoServ = () => ({ id: uid("s"), cliente: "", data: hoje(), talhao: "", cidade: "", piloto: "Gilberto", ajudante: "Beto", obs: "", env_txt: "", env_modo: "", env_hash: "", env_fotos: [], drone: "T70P", area: "", taxa: "15", tanque: "70", mist: "200", ordem: "", avulsa: "", prods: [{ nome: "", dose: "", un: "L/ha" }], fotos: [], criado_em: new Date().toISOString(), atualizado_em: "" });
+let cur = novoServ();
+const vazio = k => !k.cliente.trim() && !k.talhao.trim() && !num(k.area) && !k.fotos.length && !k.prods.some(p => (p.nome || "").trim() || num(p.dose));
+
+function calc(k) {
+  const area = num(k.area), taxa = num(k.taxa), tq = num(k.tanque), mi = num(k.mist), av = num(k.avulsa);
+  const total = area * taxa, voos = tq > 0 ? Math.ceil(total / tq - 1e-9) : 0, haTq = taxa > 0 ? tq / taxa : 0;
+  const bat = mi > 0 ? Math.ceil(total / mi - 1e-9) : 0, ult = bat ? total - (bat - 1) * mi : 0, haBat = taxa > 0 ? mi / taxa : 0, haAv = taxa > 0 ? av / taxa : 0;
+  const prods = k.prods.filter(p => (p.nome || "").trim() || num(p.dose)).map(p => ({ ...p, total: num(p.dose) * area, porBat: num(p.dose) * haBat, porUlt: taxa > 0 ? num(p.dose) * ult / taxa : 0, porTq: num(p.dose) * haTq, porAv: num(p.dose) * haAv }));
+  const liq = prods.reduce((s, p) => { const u = String(p.un || "").toLowerCase(); return s + (u.startsWith("l") ? p.total : u.startsWith("ml") ? p.total / 1000 : 0); }, 0);
+  return { area, taxa, tq, mi, av, total, voos, haTq, bat, ult, haBat, haAv, prods, agua: Math.max(0, total - liq) };
+}
+
+/* ---------- Telas ---------- */
+function preencher() {
+  for (const el of document.querySelectorAll("[data-k]")) el.value = cur[el.dataset.k] ?? "";
+  for (const id of ["wa-link", "env-copiar", "env-nota", "resumo-txt"]) $("#" + id).hidden = true;
+  desenharProds(); resultado(); desenharFotos();
+}
+function desenharProds() {
+  $("#prods").innerHTML = cur.prods.map((p, i) => `<div class="prod">
+    <input id="p-nome-${i}" data-p="nome" data-i="${i}" value="${esc(p.nome)}" placeholder="Produto" autocomplete="off" aria-label="Produto ${i + 1}">
+    <input id="p-dose-${i}" data-p="dose" data-i="${i}" value="${esc(p.dose)}" inputmode="decimal" placeholder="0" aria-label="Dose por hectare do produto ${i + 1}">
+    <select id="p-un-${i}" data-p="un" data-i="${i}" aria-label="Unidade do produto ${i + 1}">${UNS.map(u => `<option ${u === (p.un || "L/ha") ? "selected" : ""}>${u}</option>`).join("")}</select>
+    <button class="btn" type="button" data-del="${i}" aria-label="Retirar o produto ${i + 1}">✕</button></div>`).join("");
+}
+function resultado() {
+  const r = calc(cur);
+  $("#cliente").classList.toggle("falta", !cur.cliente.trim() && !vazio(cur));
+  $("#avulsa-ha").textContent = r.av > 0 && r.taxa > 0 ? `cobre ${fmt(r.haAv, 2)} ha` : "";
+  if (!(r.area > 0 && r.taxa > 0)) { $("#out").innerHTML = `<div class="empty">Informe a área e a taxa de aplicação para ver o cálculo.</div>`; }
+  else $("#out").innerHTML = `<div class="tiles">
+    <div class="tile main"><span class="l">Calda total</span><span class="v">${fmt(r.total, 0)} L</span><span class="h">${fmt(r.area)} ha × ${fmt(r.taxa, 1)} L/ha · água ≈ ${fmt(r.agua, 0)} L</span></div>
+    <div class="tile"><span class="l">Tanques do drone</span><span class="v">${r.voos}</span><span class="h">${fmt(r.tq, 0)} L · ${fmt(r.haTq, 2)} ha cada</span></div>
+    <div class="tile"><span class="l">Bateladas</span><span class="v">${r.bat}</span><span class="h">${fmt(r.mi, 0)} L · ${fmt(r.haBat, 2)} ha cada</span></div>
+    <div class="tile" style="grid-column:1/-1"><span class="l">Última batelada</span><span class="v">${fmt(r.ult, 0)} L</span><span class="h">${r.bat > 2 ? "as outras " + (r.bat - 1) + " são cheias" : r.bat === 2 ? "a outra é cheia" : "única batelada"}</span></div></div>`;
+  situacaoEnvio();
+  const temArea = r.area > 0 && r.taxa > 0;
+  $("#lista-prod").innerHTML = r.prods.length && r.taxa > 0 ? r.prods.map((p, i) => `<div class="pr"><div class="pr-top"><b>${i + 1}. ${esc(p.nome || "Produto sem nome")}</b><span>${esc(doseTxt(p.dose, p.un))}</span></div><div class="q">
+      ${temArea ? `<div class="tot"><span class="l">Total do serviço</span><span class="v">${esc(qtdTxt(p.total, p.un))}</span></div>` : ""}
+      ${r.mi > 0 ? `<div><span class="l">Batelada cheia (${fmt(r.mi, 0)} L)</span><span class="v">${esc(qtdTxt(p.porBat, p.un))}</span></div>` : ""}
+      ${temArea && r.bat > 1 ? `<div><span class="l">Última batelada (${fmt(r.ult, 0)} L)</span><span class="v">${esc(qtdTxt(p.porUlt, p.un))}</span></div>` : ""}
+      ${r.tq > 0 ? `<div><span class="l">Por tanque (${fmt(r.tq, 0)} L)</span><span class="v">${esc(qtdTxt(p.porTq, p.un))}</span></div>` : ""}
+      ${r.av > 0 ? `<div><span class="l">Avulso (${fmt(r.av, 0)} L)</span><span class="v">${esc(qtdTxt(p.porAv, p.un))}</span></div>` : ""}</div></div>`).join("") : "";
+}
+function resumo() {
+  const r = calc(cur), L = [];
+  L.push("PULVERIZAR – CÁLCULO DE CALDA");
+  L.push(`Cliente: ${cur.cliente.trim() || "(não informado)"}`);
+  L.push([`Data: ${dataBR(cur.data) || "–"}`, cur.talhao.trim() ? `Talhão: ${cur.talhao.trim()}` : "", `Drone: ${cur.drone}`].filter(Boolean).join(" · "));
+  if (r.area > 0 && r.taxa > 0) {
+    L.push(`Área: ${fmt(r.area)} ha · Taxa: ${fmt(r.taxa, 1)} L/ha`);
+    L.push(`Calda total: ${fmt(r.total, 0)} L (água ≈ ${fmt(r.agua, 0)} L)`);
+    if (r.tq > 0) L.push(`Tanques do drone: ${r.voos} de ${fmt(r.tq, 0)} L (${fmt(r.haTq, 2)} ha cada)`);
+    if (r.mi > 0) L.push(`Bateladas: ${r.bat} de ${fmt(r.mi, 0)} L · última com ${fmt(r.ult, 0)} L`);
+  }
+  if (r.prods.length) {
+    L.push("", "Produtos:");
+    r.prods.forEach((p, i) => { const q = [];
+      if (r.area > 0) q.push(`total ${qtdTxt(p.total, p.un)}`);
+      if (r.mi > 0 && r.taxa > 0) q.push(`batelada ${qtdTxt(p.porBat, p.un)}`);
+      if (r.bat > 1) q.push(`última ${qtdTxt(p.porUlt, p.un)}`);
+      if (r.tq > 0 && r.taxa > 0) q.push(`tanque ${qtdTxt(p.porTq, p.un)}`);
+      L.push(`${i + 1}. ${p.nome || "Produto"} – ${doseTxt(p.dose, p.un)}${q.length ? " – " + q.join(" · ") : ""}`); });
+  }
+  if (cur.ordem.trim()) L.push("", `Ordem de mistura: ${cur.ordem.trim()}`);
+  L.push("", `Fotos da receita guardadas no aparelho: ${cur.fotos.length}`);
+  return L.join("\n");
+}
+
+/* ---------- Mensagem para o WhatsApp (formato fixo, lido depois na sincronização) ---------- */
+function msgCore(k) {
+  const r = calc(k), L = [], t = v => String(v || "").trim();
+  L.push(`#PVZ-CAMPO v1 · ID ${k.id}`);
+  L.push(`Data: ${dataBR(k.data) || "–"}`);
+  L.push(`Cliente: ${t(k.cliente) || "(não informado)"}`);
+  if (t(k.cidade)) L.push(`Cidade: ${t(k.cidade)}`);
+  if (t(k.talhao)) L.push(`Nome no mapa: ${t(k.talhao)}`);
+  L.push(`Drone: ${k.drone} · Piloto: ${t(k.piloto) || "–"} · Ajudante: ${t(k.ajudante) || "–"}`);
+  if (r.area > 0) L.push(`Área de campo: ${fmt(r.area)} ha`);
+  if (r.area > 0 && r.taxa > 0) {
+    L.push(`Taxa: ${fmt(r.taxa, 1)} L/ha · Calda total: ${fmt(r.total, 0)} L`);
+    L.push(`Tanque: ${fmt(r.tq, 0)} L (${r.voos} tanques) · Misturador: ${fmt(r.mi, 0)} L (${r.bat} bateladas)`);
+  }
+  if (r.prods.length) { L.push("Receita (na ordem lançada):"); r.prods.forEach((p, i) => L.push(`${i + 1}. ${t(p.nome) || "Produto"} – ${doseTxt(p.dose, p.un).trim()}${r.area > 0 ? " – total " + qtdTxt(p.total, p.un) : ""}`)); }
+  if (t(k.ordem)) L.push(`Ordem de mistura: ${t(k.ordem)}`);
+  if (t(k.obs)) L.push(`Obs: ${t(k.obs)}`);
+  return L.join("\n");
+}
+const msgWpp = k => msgCore(k) + `\nFotos da receita: ${(k.fotos || []).length}`;
+const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return String(h); };
+const pendTxt = k => !vazio(k) && (!k.env_txt || k.env_hash !== hash(msgCore(k)));
+const pendFot = k => (k.fotos || []).some(id => !(k.env_fotos || []).includes(id));
+const pendente = k => pendTxt(k) || pendFot(k);
+const horaDe = iso => { const d = new Date(iso); return isNaN(d) ? "" : `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+function situacaoEnvio() {
+  $("#msg").textContent = msgWpp(cur);
+  const a = $("#st-txt"), b = $("#st-fot"), nf = cur.fotos.length, falt = cur.fotos.filter(id => !cur.env_fotos.includes(id)).length;
+  if (vazio(cur)) { a.textContent = "Nada para enviar ainda"; a.className = "chip"; }
+  else if (!cur.env_txt) { a.textContent = "Dados não enviados"; a.className = "chip off"; }
+  else if (pendTxt(cur)) { a.textContent = "Dados alterados depois do envio"; a.className = "chip off"; }
+  else { a.textContent = (cur.env_modo === "copia" ? "Dados copiados em " : "Dados passados ao WhatsApp em ") + horaDe(cur.env_txt); a.className = "chip ok"; }
+  if (!nf) { b.textContent = "Sem fotos"; b.className = "chip"; }
+  else if (falt) { b.textContent = falt === nf ? `${nf} foto(s) não enviada(s)` : `${falt} de ${nf} foto(s) por enviar`; b.className = "chip off"; }
+  else { b.textContent = `${nf} foto(s) passada(s) ao WhatsApp`; b.className = "chip ok"; }
+  $("#env-fot").textContent = nf ? `2. Enviar ${falt || nf} foto(s) da receita` : "2. Enviar as fotos da receita";
+  $("#env-fot").disabled = !nf; $("#env-txt").disabled = vazio(cur);
+}
+function marcarTxt(modo) { cur.env_txt = new Date().toISOString(); cur.env_modo = modo; cur.env_hash = hash(msgCore(cur)); guardar(); situacaoEnvio(); }
+
+/* ---------- Guardar ---------- */
+let tSalvar = 0;
+function agendar() { clearTimeout(tSalvar); tSalvar = setTimeout(guardar, 500); }
+async function guardar() {
+  clearTimeout(tSalvar);
+  cur.atualizado_em = new Date().toISOString();
+  try { localStorage.setItem(LS, JSON.stringify({ id: cur.id, cur })); } catch (e) {}
+  if (!vazio(cur)) { await dbPut("serv", JSON.parse(JSON.stringify(cur))); const d = new Date(); $("#salvo").textContent = `Guardado neste aparelho às ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+  else $("#salvo").textContent = "Nada guardado ainda";
+  listar();
+}
+async function listar() {
+  const l = (await dbAll("serv")).sort((a, b) => (a.atualizado_em || "") < (b.atualizado_em || "") ? 1 : -1);
+  $("#dl-clientes").innerHTML = [...new Set(l.map(x => (x.cliente || "").trim()).filter(Boolean))].map(n => `<option value="${esc(n)}"></option>`).join("");
+  const np = l.filter(x => pendente({ ...novoServ(), ...x })).length;
+  $("#pend").hidden = !np; $("#pend").textContent = `${np} por enviar`;
+  const av = $("#aviso-rede"); av.hidden = !(voltou && np && navigator.onLine !== false); av.textContent = `O sinal voltou. ${np} serviço(s) ainda não foram enviados pelo WhatsApp.`;
+  $("#salvos").innerHTML = l.length ? l.map(x => { const r = calc(x), pd = pendente({ ...novoServ(), ...x }); return `<div class="sv ${x.id === cur.id ? "atual" : ""}"><div class="t"><b>${esc((x.cliente || "").trim() || "Sem cliente")}</b><span class="chip ${pd ? "off" : "ok"}">${pd ? "Por enviar" : "Enviado"}</span><span>${[dataBR(x.data), (x.talhao || "").trim(), r.area > 0 ? fmt(r.area) + " ha" : "", r.prods.length ? r.prods.length + " produto(s)" : "", (x.fotos || []).length ? x.fotos.length + " foto(s)" : ""].filter(Boolean).map(esc).join(" · ")}</span></div>
+    <div class="a">${x.id === cur.id ? `<span class="chip on">Aberto</span>` : `<button class="btn sm" type="button" data-abrir="${esc(x.id)}">Abrir</button>`}<button class="btn sm danger" type="button" data-apagar="${esc(x.id)}">Apagar</button></div></div>`; }).join("")
+    : `<div class="empty">Nenhum serviço guardado. O app guarda sozinho assim que você preenche o cliente, a área ou tira uma foto.</div>`;
+}
+
+/* ---------- Fotos ---------- */
+const urls = new Map(), arquivos = new Map();
+async function urlFoto(id) {
+  if (urls.has(id)) return urls.get(id);
+  const f = await dbGet("foto", id); if (!f) return "";
+  const tipo = f.type || "image/jpeg", u = URL.createObjectURL(new Blob([f.buf], { type: tipo })); urls.set(id, u);
+  try { arquivos.set(id, new File([f.buf], `receita-${id}.${tipo.includes("png") ? "png" : "jpg"}`, { type: tipo })); } catch (e) {}
+  return u;
+}
+async function desenharFotos() {
+  const ids = cur.fotos.slice(), meu = cur.id;
+  const us = await Promise.all(ids.map(urlFoto));
+  if (cur.id !== meu) return;
+  $("#fotos-vazio").hidden = ids.length > 0;
+  $("#fotos").innerHTML = ids.map((id, i) => `<div class="foto"><button class="ver" type="button" data-ver="${esc(id)}" aria-label="Abrir a foto ${i + 1}">${us[i] ? `<img src="${us[i]}" alt="Foto ${i + 1} da receita">` : `<span class="note" style="padding:8px;display:block">Foto não encontrada neste aparelho</span>`}</button><button class="x" type="button" data-tirar="${esc(id)}">Apagar</button></div>`).join("");
+}
+function carregarImg(file) { return new Promise((res, rej) => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { URL.revokeObjectURL(u); res(im); }; im.onerror = () => { URL.revokeObjectURL(u); rej(new Error("imagem")); }; im.src = u; }); }
+async function reduzir(file) {
+  try {
+    let src; try { src = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (e) { src = await carregarImg(file); }
+    const w0 = src.width || src.naturalWidth, h0 = src.height || src.naturalHeight, k = Math.min(1, 2000 / Math.max(w0, h0)), w = Math.round(w0 * k), h = Math.round(h0 * k);
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h; cv.getContext("2d").drawImage(src, 0, 0, w, h);
+    const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.85));
+    if (!blob) throw new Error("canvas");
+    return { buf: await blob.arrayBuffer(), type: "image/jpeg", w, h };
+  } catch (e) { return { buf: await file.arrayBuffer(), type: file.type || "image/jpeg", w: 0, h: 0 }; }
+}
+async function incluirFotos(files) {
+  for (const file of files) {
+    if (!file || !/^image\//.test(file.type || "image/")) continue;
+    const r = await reduzir(file), id = uid("f");
+    await dbPut("foto", { id, serv: cur.id, criado_em: new Date().toISOString(), ...r });
+    cur.fotos.push(id);
+  }
+  await guardar(); desenharFotos(); resultado();
+}
+
+/* ---------- Eventos ---------- */
+document.addEventListener("input", e => {
+  const t = e.target; if (!t.dataset) return;
+  if (t.dataset.k) { cur[t.dataset.k] = t.value; if (t.dataset.k === "drone") { cur.tanque = String(TANQUE[t.value] || cur.tanque); $("#tanque").value = cur.tanque; const eq = EQUIPE[t.value]; if (eq) { cur.piloto = eq[0]; cur.ajudante = eq[1]; $("#piloto").value = eq[0]; $("#ajudante").value = eq[1]; } } }
+  else if (t.dataset.p) { const p = cur.prods[+t.dataset.i]; if (!p) return; p[t.dataset.p] = t.value; }
+  else return;
+  resultado(); agendar();
+});
+for (const id of ["cam", "gal"]) $("#" + id).addEventListener("change", async e => { const fs = [...e.target.files]; e.target.value = ""; if (fs.length) await incluirFotos(fs); });
+let confirma = null;
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const d = b.dataset;
+  if (b.id === "add-prod") { cur.prods.push({ nome: "", dose: "", un: "L/ha" }); desenharProds(); const el = $("#p-nome-" + (cur.prods.length - 1)); if (el) el.focus(); agendar(); }
+  else if (d.del !== undefined) { cur.prods.splice(+d.del, 1); if (!cur.prods.length) cur.prods.push({ nome: "", dose: "", un: "L/ha" }); desenharProds(); resultado(); agendar(); }
+  else if (b.id === "novo") { await guardar(); cur = novoServ(); preencher(); await guardar(); window.scrollTo(0, 0); $("#cliente").focus(); }
+  else if (b.id === "copiar") {
+    const txt = resumo(); let ok = false;
+    try { await navigator.clipboard.writeText(txt); ok = true; } catch (err) {}
+    const ta = $("#resumo-txt");
+    if (ok) { b.textContent = "Resumo copiado"; ta.hidden = true; setTimeout(() => { b.textContent = "Copiar resumo"; }, 2500); }
+    else { ta.hidden = false; ta.value = txt; ta.focus(); ta.select(); b.textContent = "Selecione o texto abaixo e copie"; }
+  }
+  else if (b.id === "env-txt") {
+    const txt = msgWpp(cur);
+    if (navigator.share) { try { await navigator.share({ text: txt }); marcarTxt("wpp"); return; } catch (err) { if (err && err.name === "AbortError") return; } }
+    const a = $("#wa-link"); a.href = "https://wa.me/?text=" + encodeURIComponent(txt); a.hidden = false; $("#env-copiar").hidden = false;
+    const n = $("#env-nota"); n.hidden = false; n.textContent = "Toque em Abrir o WhatsApp com a mensagem e escolha o grupo. Se não abrir, copie a mensagem e cole no grupo.";
+  }
+  else if (b.id === "env-copiar") {
+    const txt = msgWpp(cur); let ok = false; try { await navigator.clipboard.writeText(txt); ok = true; } catch (err) {}
+    if (ok) { b.textContent = "Mensagem copiada"; setTimeout(() => { b.textContent = "Copiar a mensagem"; }, 2500); marcarTxt("copia"); }
+    else { const ta = $("#resumo-txt"); ta.hidden = false; ta.value = txt; ta.scrollIntoView({ block: "center" }); ta.focus(); ta.select(); }
+  }
+  else if (b.id === "env-fot") {
+    const n = $("#env-nota"), falt = cur.fotos.filter(id => !cur.env_fotos.includes(id)), ids = falt.length ? falt : cur.fotos.slice();
+    const files = ids.map(id => arquivos.get(id)).filter(Boolean);
+    const leg = `#PVZ-CAMPO ID ${cur.id} · Receita · ${cur.cliente.trim() || "cliente não informado"} · ${dataBR(cur.data)}`;
+    let pode = false; try { pode = !!(files.length && navigator.canShare && navigator.canShare({ files })); } catch (err) {}
+    if (!pode) { n.hidden = false; n.textContent = "Aqui o app não consegue passar as fotos direto ao WhatsApp. Abra a foto, segure o dedo sobre ela e escolha compartilhar, ou envie pela galeria do aparelho."; return; }
+    try { await navigator.share({ files, text: leg }); cur.env_fotos = [...new Set([...cur.env_fotos, ...ids])]; await guardar(); situacaoEnvio(); }
+    catch (err) { if (err && err.name === "AbortError") return; n.hidden = false; n.textContent = "O aparelho não abriu o compartilhamento das fotos. Envie pela galeria."; }
+  }
+  else if (d.abrir) { await guardar(); const x = await dbGet("serv", d.abrir); if (x) { cur = { ...novoServ(), ...JSON.parse(JSON.stringify(x)) }; if (!Array.isArray(cur.env_fotos)) cur.env_fotos = []; preencher(); await guardar(); window.scrollTo(0, 0); } }
+  else if (d.apagar) {
+    if (confirma !== "s" + d.apagar) { confirma = "s" + d.apagar; b.textContent = "Confirmar"; b.classList.add("primary"); setTimeout(() => { if (confirma === "s" + d.apagar) { confirma = null; listar(); } }, 4000); return; }
+    confirma = null; const x = await dbGet("serv", d.apagar);
+    for (const f of (x && x.fotos) || []) { await dbDel("foto", f); if (urls.has(f)) { URL.revokeObjectURL(urls.get(f)); urls.delete(f); } }
+    await dbDel("serv", d.apagar);
+    if (d.apagar === cur.id) { cur = novoServ(); preencher(); }
+    await guardar();
+  }
+  else if (d.tirar) {
+    if (confirma !== "f" + d.tirar) { confirma = "f" + d.tirar; b.textContent = "Confirmar"; b.classList.add("conf"); setTimeout(() => { if (confirma === "f" + d.tirar) { confirma = null; desenharFotos(); } }, 4000); return; }
+    confirma = null; cur.fotos = cur.fotos.filter(f => f !== d.tirar); await dbDel("foto", d.tirar);
+    if (urls.has(d.tirar)) { URL.revokeObjectURL(urls.get(d.tirar)); urls.delete(d.tirar); }
+    await guardar(); desenharFotos();
+  }
+  else if (d.ver) { const u = await urlFoto(d.ver); if (u) { $("#v-img").src = u; $("#viewer").classList.remove("zoom"); $("#v-zoom").textContent = "Ampliar"; $("#viewer").hidden = false; } }
+  else if (b.id === "v-fechar") { $("#viewer").hidden = true; }
+  else if (b.id === "v-zoom") { const z = $("#viewer").classList.toggle("zoom"); b.textContent = z ? "Ver inteira" : "Ampliar"; }
+});
+$("#wa-link").addEventListener("click", () => { setTimeout(() => marcarTxt("wpp"), 300); });
+$("#aviso-rede").addEventListener("click", () => { voltou = false; $("#aviso-rede").hidden = true; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("#viewer").hidden = true; });
+function rede() { const c = $("#rede"), on = navigator.onLine !== false; c.textContent = on ? "Com sinal" : "Sem sinal"; c.className = "chip " + (on ? "on" : "off"); }
+let voltou = false;
+addEventListener("online", () => { rede(); voltou = true; listar(); }); addEventListener("offline", () => { rede(); voltou = false; listar(); });
+addEventListener("pagehide", () => { try { localStorage.setItem(LS, JSON.stringify({ id: cur.id, cur })); } catch (e) {} });
+
+/* ---------- App guardado no aparelho (só fora do Claude, em endereço próprio) ---------- */
+async function appOffline() {
+  try { if (!("serviceWorker" in navigator) || window.top !== window || (location.protocol !== "https:" && location.hostname !== "localhost")) return false; await navigator.serviceWorker.register("sw.js"); await navigator.serviceWorker.ready; return true; }
+  catch (e) { return false; }
+}
+
+/* ---------- Início ---------- */
+async function iniciar(hot) {
+  rede();
+  idb = await abrirBanco(); if (!idb) semBanco();
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
+  let ini = hot && hot.cur;
+  if (!ini) { try { const s = JSON.parse(localStorage.getItem(LS) || "null"); if (s && s.cur) ini = s.cur; } catch (e) {} }
+  if (!ini) { const l = (await dbAll("serv")).sort((a, b) => (a.atualizado_em || "") < (b.atualizado_em || "") ? 1 : -1); if (l[0] && l[0].data === hoje()) ini = l[0]; }
+  if (ini && ini.id) cur = { ...novoServ(), ...JSON.parse(JSON.stringify(ini)) };
+  if (!Array.isArray(cur.prods) || !cur.prods.length) cur.prods = [{ nome: "", dose: "", un: "L/ha" }];
+  if (!Array.isArray(cur.fotos)) cur.fotos = [];
+  if (!Array.isArray(cur.env_fotos)) cur.env_fotos = [];
+  preencher(); listar();
+  appOffline().then(ok => { if (ok) $("#off-txt").textContent = "Este aparelho já guardou o app: ele abre e funciona sem internet. Para ter o ícone, abra o menu do navegador e escolha Adicionar à tela inicial. Os serviços ficam guardados só neste aparelho até você enviar pelo WhatsApp."; });
+  if (!vazio(cur) && cur.atualizado_em) { const d = new Date(cur.atualizado_em); $("#salvo").textContent = `Guardado neste aparelho às ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+}
+window.claude?.hot?.snapshot?.(() => ({ cur: JSON.parse(JSON.stringify(cur)) }));
+window.claude?.hot?.ready ? window.claude.hot.ready(iniciar) : iniciar(window.claude?.hot?.data ?? {});
+</script>
+</body>
+</html>
